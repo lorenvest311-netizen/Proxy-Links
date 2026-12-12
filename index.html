@@ -26,7 +26,7 @@
   /* This page is only a loader. The app itself is kept as ciphertext, so no
      app source sits in this OneCompiler project. */
   const VAULT_SECRET = "8z6j-vkdp-cqe5-3z69";
-  const SOURCES_ENVELOPE = "P7AMd56al/kQ8dppoprFx3vaWu3PH0SwOp3CTh5/IEujE5+THdcGsknhB/lFINmP33/spivrerEY9V39HXotd/so/asoOPKEQxSLudDmg78TbkpltxWpcU6NYseswn6xHYmEegS70t2kxPllAEO8GsACHApHMVIxhUmNE+bB89EwBjg0Wq8jJMNfwNh4W6M0SyIfSMfPWNfhuqUCRgWmsVS/csl6ApygTXHGi+3cnW2j4pro7U9NYtm7mJZYWg287QhjWKfxKNfjZnABBmgb6V329kaeqUhF7uMK1dABAmMal+yGeg5ERKn9L2Wcp1AAyiux3exXDL8oVoo6sADNbIG//zXlkr+AnPHwAM5prd/4vDpg5AZbVXABDF8U3PvxnuZbk3ezXrIyJZ";
+  const SOURCES_ENVELOPE = "P7AAAAx/RWqQ6R1pJEajvnFCCQ8GHfViGlcsSISU+Gj2wUyq+OXcpWi0Ay8vXtjxsRz5YD9JzgeVtR8s22QHzen1WCtxzkhA5AzpwtAUzMevfclNTqa5lDztA5foYJ0SyUCFr0uP7e59ws1KYHRdYyZ7/w31+7aUtlh8y+Z1rPE3au6e56nfc0kjVggJH1RVOCT+/MG/N4gBbE7JQGDgIcQpvW/pgiXakk0zM31rqdIpGNPx16WFbddIcJjyZpa7ZVLpaBE/x6iBSL7n8AAAAQARZPchaqPD4QkkE4wBOdLQAAABAIY7AYNzrJyMYTuenBFA3KAAAADNexrIJAVknpxcAPAwAAAAyN9pnh+1gWUHv8fH4AAAAMQLZiPROEoLnrRjiMAAAAEJBbRhnJXzNvlgl8T2lSjA0=";
 
   function b64ToBytes(b64) {
     const bin = atob(String(b64 || ""));
@@ -35,8 +35,6 @@
     return out;
   }
 
-  /* The file is sealed three times with three keys, scrambled between the
-     seals, and its parts are stored out of order. */
   const PEPPER1 = String.fromCharCode(113, 55, 102, 50);
   const PEPPER2 = String.fromCharCode(45, 112, 108, 54);
   const ORDER = [6, 2, 0, 5, 3, 1, 4];
@@ -58,27 +56,11 @@
     return out;
   }
 
-  function packParts(parts) {
-    let total = 0;
-    for (let k = 0; k < ORDER.length; k += 1) total += 2 + parts[ORDER[k]].length;
-    const out = new Uint8Array(total);
-    let pos = 0;
-    for (let k = 0; k < ORDER.length; k += 1) {
-      const part = parts[ORDER[k]];
-      out[pos] = part.length >> 8;
-      out[pos + 1] = part.length & 255;
-      pos += 2;
-      out.set(part, pos);
-      pos += part.length;
-    }
-    return out;
-  }
-
   function unpackParts(bytes) {
     const parts = new Array(ORDER.length);
     let pos = 0;
     for (let k = 0; k < ORDER.length; k += 1) {
-      if (pos + 2 > bytes.length) throw new Error("bad pack");
+      if (pos + 4 > bytes.length) throw new Error("bad pack");
       const len = (bytes[pos] << 8) | bytes[pos + 1];
       pos += 2;
       if (pos + len > bytes.length) throw new Error("bad pack");
