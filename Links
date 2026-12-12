@@ -1,26 +1,36 @@
 #!/usr/bin/env node
-/* Encodes a Links JSON file the same way script.js decodes it:
-   XOR each byte against the key, then base64 the result.
+/* Produces both files GitHub needs, from one Links JSON file and one
+   working key you choose:
 
-   This is obfuscation, not encryption: the key has to ship inside
-   script.js for the page to decode the file in the browser, so
-   anyone who can read script.js can decode this file too. It only
-   keeps the plain link list from showing up as readable text on
-   GitHub.
+     Key   - the working key, XOR'd against BOOT_KEY and base64'd
+     Links - your link list, XOR'd against the working key and base64'd
+
+   BOOT_KEY here must match BOOT_KEY in script.js exactly - it is the
+   one secret that stays baked into the page, whose only job is to
+   unlock the Key file once fetched. The working key you pass in on
+   the command line is NOT stored in script.js at all: rotate it any
+   time by re-running this script with a new value and re-committing
+   both output files. No change to script.js needed.
+
+   This is obfuscation, not encryption: BOOT_KEY has to ship inside
+   script.js for the browser to use it, so anyone who can read
+   script.js can decode both files too. It only keeps the key and the
+   plain link list from showing up as readable text on GitHub.
 
    Usage:
-     node encode-links.js Links.json encoded-Links.txt
-   Then commit encoded-Links.txt to the repo as the file named
-   "Links" (no extension), replacing the plain-JSON version, and
-   make sure LINKS_URLS_KEY in script.js uses this same key.
+     node encode.js Links.json "your-working-key" [outDir]
+   Writes <outDir>/Key and <outDir>/Links (outDir defaults to the
+   current directory). Commit both files to the repo under those
+   exact names, no extension, replacing whatever is there now.
 */
 
 const fs = require("fs");
+const path = require("path");
 
-const KEY = "LorenVestProton400";
+const BOOT_KEY = "LorenVestProton400"; // must match BOOT_KEY in script.js
 
 function xorEncode(text, key) {
-  let out = Buffer.alloc(text.length);
+  const out = Buffer.alloc(text.length);
   for (let i = 0; i < text.length; i += 1) {
     out[i] = text.charCodeAt(i) ^ key.charCodeAt(i % key.length);
   }
@@ -28,15 +38,26 @@ function xorEncode(text, key) {
 }
 
 const inputPath = process.argv[2];
-const outputPath = process.argv[3];
+const workingKey = process.argv[3];
+const outDir = process.argv[4] || ".";
 
-if (!inputPath || !outputPath) {
-  console.error("Usage: node encode-links.js <input.json> <output file>");
+if (!inputPath || !workingKey) {
+  console.error('Usage: node encode.js <Links.json> "your-working-key" [outDir]');
   process.exit(1);
 }
 
 const raw = fs.readFileSync(inputPath, "utf8");
 JSON.parse(raw); // fail loudly here if the input isn't valid JSON
-const encoded = xorEncode(raw, KEY);
-fs.writeFileSync(outputPath, encoded + "\n");
-console.log("Wrote " + outputPath + " (" + encoded.length + " chars).");
+
+const keyFileContent = xorEncode(workingKey, BOOT_KEY) + "\n";
+const linksFileContent = xorEncode(raw, workingKey) + "\n";
+
+fs.mkdirSync(outDir, { recursive: true });
+const keyPath = path.join(outDir, "Key");
+const linksPath = path.join(outDir, "Links");
+fs.writeFileSync(keyPath, keyFileContent);
+fs.writeFileSync(linksPath, linksFileContent);
+
+console.log("Wrote " + keyPath + " and " + linksPath + ".");
+console.log("Commit both to the repo under those exact names (no extension),");
+console.log("replacing whatever is there now. Working key used: " + workingKey);
