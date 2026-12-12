@@ -1,0 +1,140 @@
+const defaultSites = [
+  // DOGEUB: 1-3 Blocked, 4-5 Unblocked
+  { name: "DOGEUB", url: "dogeub.windctrl.md", status: "blocked" },
+  { name: "DOGEUB", url: "dogeub.spboootransauto.ru", status: "blocked" },
+  { name: "DOGEUB", url: "dogeub.montanalibre.cl", status: "blocked" },
+  { name: "DOGEUB", url: "dogeub.nutra-it.co.kr", status: "unblocked" },
+  { name: "DOGEUB", url: "dogeub.customiseta.com.br", status: "unblocked" },
+
+  // Interstellar: 1-3 Blocked, 4-5 Unblocked
+  { name: "Interstellar", url: "interstellar.windctrl.md", status: "blocked" },
+  { name: "Interstellar", url: "interstellar.spboootransauto.ru", status: "blocked" },
+  { name: "Interstellar", url: "interstellar.montanalibre.cl", status: "blocked" },
+  { name: "Interstellar", url: "interstellar.nutra-it.co.kr", status: "unblocked" },
+  { name: "Interstellar", url: "interstellar.customiseta.com.br", status: "unblocked" },
+
+  // Rook: 1-2 Blocked, 3 Unblocked, 4 Blocked, 5 Unblocked
+  { name: "Rook", url: "rook.windctrl.md", status: "blocked" },
+  { name: "Rook", url: "rook.vdthe.com", status: "blocked" },
+  { name: "Rook", url: "rook.nutra-it.co.kr", status: "unblocked" },
+  { name: "Rook", url: "rook.spboootransauto.ru", status: "blocked" },
+  { name: "Rook", url: "rook.customiseta.com.br", status: "unblocked" },
+
+  // Flver: 1-3 Blocked, 4-5 Unblocked
+  { name: "Flver", url: "flver.vdthe.com", status: "blocked" },
+  { name: "Flver", url: "flver.spboootransauto.ru", status: "blocked" },
+  { name: "Flver", url: "flver.montanalibre.cl", status: "blocked" },
+  { name: "Flver", url: "flver.nutra-it.co.kr", status: "unblocked" },
+  { name: "Flver", url: "flver.customiseta.com.br", status: "unblocked" },
+
+  // Aurora: 1-2 Blocked, 3 Unblocked, 4 Blocked, 5 Unblocked
+  { name: "Aurora", url: "aurora.windctrl.md", status: "blocked" },
+  { name: "Aurora", url: "aurora.vdthe.com", status: "blocked" },
+  { name: "Aurora", url: "aurora.nutra-it.co.kr", status: "unblocked" },
+  { name: "Aurora", url: "aurora.spboootransauto.ru", status: "blocked" },
+  { name: "Aurora", url: "aurora.customiseta.com.br", status: "unblocked" },
+
+  // CINERA: 1-3 Blocked, 4-5 Unblocked
+  { name: "CINERA", url: "cinera.vdthe.com", status: "blocked" },
+  { name: "CINERA", url: "cinera.spboootransauto.ru", status: "blocked" },
+  { name: "CINERA", url: "cinera.montanalibre.cl", status: "blocked" },
+  { name: "CINERA", url: "cinera.nutra-it.co.kr", status: "unblocked" },
+  { name: "CINERA", url: "cinera.customiseta.com.br", status: "unblocked" },
+
+  // SOLARAOS: 1-2 Blocked, 3 Unblocked, 4 Blocked, 5 Unblocked
+  { name: "SOLARAOS", url: "solara.windctrl.md", status: "blocked" },
+  { name: "SOLARAOS", url: "solara.vdthe.com", status: "blocked" },
+  { name: "SOLARAOS", url: "solara.nutra-it.co.kr", status: "unblocked" },
+  { name: "SOLARAOS", url: "solara.spboootransauto.ru", status: "blocked" },
+  { name: "SOLARAOS", url: "solara.customiseta.com.br", status: "unblocked" },
+
+  // Triple T HD: 1-3 Blocked, 4-5 Unblocked
+  { name: "Triple T HD", url: "triplethd.windctrl.md", status: "blocked" },
+  { name: "Triple T HD", url: "triplethd.spboootransauto.ru", status: "blocked" },
+  { name: "Triple T HD", url: "triplethd.montanalibre.cl", status: "blocked" },
+  { name: "Triple T HD", url: "triplethd.nutra-it.co.kr", status: "unblocked" },
+  { name: "Triple T HD", url: "triplethd.customiseta.com.br", status: "unblocked" },
+
+  // SPACE: All 1-5 Can't Load
+  { name: "SPACE", url: "space.vdthe.com", status: "cantload" },
+  { name: "SPACE", url: "space.spboootransauto.ru", status: "cantload" },
+  { name: "SPACE", url: "space.montanalibre.cl", status: "cantload" },
+  { name: "SPACE", url: "space.nutra-it.co.kr", status: "cantload" },
+  { name: "SPACE", url: "space.customiseta.com.br", status: "cantload" },
+
+  // UTOPIA: 1-3 Blocked, 4-5 Unblocked
+  { name: "UTOPIA", url: "utopia.vdthe.com", status: "blocked" },
+  { name: "UTOPIA", url: "utopia.spboootransauto.ru", status: "blocked" },
+  { name: "UTOPIA", url: "utopia.montanalibre.cl", status: "blocked" },
+  { name: "UTOPIA", url: "utopia.nutra-it.co.kr", status: "unblocked" },
+  { name: "UTOPIA", url: "utopia.customiseta.com.br", status: "unblocked" },
+
+  // LUNAR: All 1-5 Can't Load
+  { name: "LUNAR", url: "lunar.vdthe.com", status: "cantload" },
+  { name: "LUNAR", url: "lunar.spboootransauto.ru", status: "cantload" },
+  { name: "LUNAR", url: "lunar.montanalibre.cl", status: "cantload" },
+  { name: "LUNAR", url: "lunar.nutra-it.co.kr", status: "cantload" },
+  { name: "LUNAR", url: "lunar.customiseta.com.br", status: "cantload" },
+
+  // STUDYHUB: 1-3 Blocked, 4-5 Unblocked
+  { name: "STUDYHUB", url: "studyhub.windctrl.md", status: "blocked" },
+  { name: "STUDYHUB", url: "studyhub.spboootransauto.ru", status: "blocked" },
+  { name: "STUDYHUB", url: "studyhub.montanalibre.cl", status: "blocked" },
+  { name: "STUDYHUB", url: "studyhub.nutra-it.co.kr", status: "unblocked" },
+  { name: "STUDYHUB", url: "studyhub.customiseta.com.br", status: "unblocked" },
+
+  // TUNG TUNG: 1-2 Blocked, 3 Unblocked, 4 Blocked, 5 Unblocked
+  { name: "TUNG TUNG", url: "tung.windctrl.md", status: "blocked" },
+  { name: "TUNG TUNG", url: "tung.vdthe.com", status: "blocked" },
+  { name: "TUNG TUNG", url: "tung.nutra-it.co.kr", status: "unblocked" },
+  { name: "TUNG TUNG", url: "tung.spboootransauto.ru", status: "blocked" },
+  { name: "TUNG TUNG", url: "tung.customiseta.com.br", status: "unblocked" },
+
+  // Stroberri: 1-3 Blocked, 4-5 Unblocked
+  { name: "Stroberri", url: "stroberri.windctrl.md", status: "blocked" },
+  { name: "Stroberri", url: "stroberri.spboootransauto.ru", status: "blocked" },
+  { name: "Stroberri", url: "stroberri.montanalibre.cl", status: "blocked" },
+  { name: "Stroberri", url: "stroberri.nutra-it.co.kr", status: "unblocked" },
+  { name: "Stroberri", url: "stroberri.customiseta.com.br", status: "unblocked" },
+
+  // Boba: 1-3 Blocked, 4-5 Unblocked
+  { name: "Boba", url: "boba.windctrl.md", status: "blocked" },
+  { name: "Boba", url: "boba.spboootransauto.ru", status: "blocked" },
+  { name: "Boba", url: "boba.montanalibre.cl", status: "blocked" },
+  { name: "Boba", url: "boba.nutra-it.co.kr", status: "unblocked" },
+  { name: "Boba", url: "boba.customiseta.com.br", status: "unblocked" },
+
+  // Onyx: 1-2 Blocked, 3 Unblocked, 4 Blocked, 5 Unblocked
+  { name: "Onyx", url: "onyx.windctrl.md", status: "blocked" },
+  { name: "Onyx", url: "onyx.vdthe.com", status: "blocked" },
+  { name: "Onyx", url: "onyx.nutra-it.co.kr", status: "unblocked" },
+  { name: "Onyx", url: "onyx.spboootransauto.ru", status: "blocked" },
+  { name: "Onyx", url: "onyx.customiseta.com.br", status: "unblocked" },
+
+  // Voya: 1-3 Blocked, 4-5 Unblocked
+  { name: "Voya", url: "voya.windctrl.md", status: "blocked" },
+  { name: "Voya", url: "voya.spboootransauto.ru", status: "blocked" },
+  { name: "Voya", url: "voya.montanalibre.cl", status: "blocked" },
+  { name: "Voya", url: "voya.nutra-it.co.kr", status: "unblocked" },
+  { name: "Voya", url: "voya.customiseta.com.br", status: "unblocked" },
+
+  // Kite: 1 Can't Load, 2 Blocked, 3 Unblocked, 4 Blocked
+  { name: "Kite", url: "kite.windctrl.md", status: "cantload" },
+  { name: "Kite", url: "kite.vdthe.com", status: "blocked" },
+  { name: "Kite", url: "kite.nutra-it.co.kr", status: "unblocked" },
+  { name: "Kite", url: "kite.spboootransauto.ru", status: "blocked" },
+
+  // QASAR: 1-3 Blocked, 4-5 Unblocked
+  { name: "QASAR", url: "qasar.windctrl.md", status: "blocked" },
+  { name: "QASAR", url: "qasar.spboootransauto.ru", status: "blocked" },
+  { name: "QASAR", url: "qasar.montanalibre.cl", status: "blocked" },
+  { name: "QASAR", url: "qasar.nutra-it.co.kr", status: "unblocked" },
+  { name: "QASAR", url: "qasar.customiseta.com.br", status: "unblocked" },
+
+  // Sumi: 1-3 Blocked, 4-5 Unblocked
+  { name: "Sumi", url: "sumi.vdthe.com", status: "blocked" },
+  { name: "Sumi", url: "sumi.spboootransauto.ru", status: "blocked" },
+  { name: "Sumi", url: "sumi.montanalibre.cl", status: "blocked" },
+  { name: "Sumi", url: "sumi.nutra-it.co.kr", status: "unblocked" },
+  { name: "Sumi", url: "sumi.customiseta.com.br", status: "unblocked" }
+];
