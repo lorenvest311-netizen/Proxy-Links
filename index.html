@@ -175,6 +175,12 @@
     return null;
   }
 
+  /* An app built before the shared vault expects a different hand-off, so
+     an older file is not shown. */
+  function isCurrentApp(html) {
+    return typeof html === "string" && html.indexOf("window.ProtonVault") !== -1;
+  }
+
   function say(text) {
     const el = document.getElementById("boot-status");
     if (!el) return;
@@ -274,11 +280,13 @@
 
     const text = await fetchPacked(appUrls);
     let html = null;
+    let stale = false;
 
-    /* A file is saved only after it opens, so an old copy from a mirror
-       cannot replace a good saved copy. */
+    /* A file is saved only after it opens and matches this loader, so an old
+       copy from a mirror cannot replace a good saved copy. */
     if (text) {
       try { html = (await VAULT.open(text, "ProtonLoaderApp|")).plain; } catch (err) { html = null; }
+      if (html && !isCurrentApp(html)) { html = null; stale = true; }
       if (html) {
         try { localStorage.setItem(APP_CACHE, text); } catch (err) { /* ignore */ }
       }
@@ -289,13 +297,18 @@
       try { saved = localStorage.getItem(APP_CACHE); } catch (err) { saved = null; }
       if (saved) {
         try { html = (await VAULT.open(saved, "ProtonLoaderApp|")).plain; } catch (err) { html = null; }
+        if (html && !isCurrentApp(html)) { html = null; stale = true; }
       }
     }
 
     if (!html) {
-      say(text
-        ? "The app file did not open. The key in this page does not match the file on GitHub."
-        : "GitHub did not return the app file. Check your connection and try again.");
+      if (stale) {
+        say("GitHub sent an older app file. Wait a minute and reload this page.");
+      } else {
+        say(text
+          ? "The app file did not open. The key in this page does not match the file on GitHub."
+          : "GitHub did not return the app file. Check your connection and try again.");
+      }
       return;
     }
 
