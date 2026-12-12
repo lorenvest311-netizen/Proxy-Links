@@ -126,7 +126,7 @@
         keyC,
         low
       );
-      return { plain: dec.decode(plain), key: keyA };
+      return { plain: dec.decode(plain) };
     }
 
     return Object.freeze({
@@ -144,14 +144,17 @@
 
   let appHtml = null;
 
-  /* Gives the app page the same vault function and the list addresses, so
-     the app does not carry a second copy of either. */
-  function vaultTag(urls) {
+  /* Gives the app page the same vault function and the sealed address list,
+     so the app holds neither a second copy of the crypto nor a readable
+     GitHub address. */
+  function vaultTag(envelope) {
     return "<script>window.ProtonVault=(" + createVault.toString() + ")();" +
-      "window.ProtonSources=" + JSON.stringify(urls || []).replace(/</g, "\\u003c") + ";<\/script>";
+      "window.ProtonSources=" + JSON.stringify(String(envelope || "")).replace(/</g, "\\u003c") + ";<\/script>";
   }
 
-  async function fetchFirst(urls) {
+  /* Skips a file in an older format, so a stale mirror copy is not reported
+     as a wrong key. */
+  async function fetchPacked(urls) {
     for (let i = 0; i < urls.length; i += 1) {
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = setTimeout(function () { if (controller) controller.abort(); }, 10000);
@@ -162,7 +165,7 @@
         });
         if (!res.ok) continue;
         const text = await res.text();
-        if (text && text.trim()) return text;
+        if (text && VAULT.isPacked(text)) return text;
       } catch (err) {
         /* try the next address */
       } finally {
@@ -182,8 +185,8 @@
   /* The app is put in a frame, because its script must run as a page of its
      own. srcdoc is tried first; if the preview blocks it, the same text is
      loaded from a blob address instead. */
-  function showApp(html, urls) {
-    const tag = vaultTag(urls);
+  function showApp(html, envelope) {
+    const tag = vaultTag(envelope);
     appHtml = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, tag + "</head>") : tag + html;
 
     const status = document.getElementById("boot-status");
@@ -264,13 +267,12 @@
     }
 
     const appUrls = lists && Array.isArray(lists.app) ? lists.app : [];
-    const linkUrls = lists && Array.isArray(lists.links) ? lists.links : [];
     if (!appUrls.length) {
       say("This page does not know where the app file is.");
       return;
     }
 
-    const text = await fetchFirst(appUrls);
+    const text = await fetchPacked(appUrls);
     let html = null;
 
     /* A file is saved only after it opens, so an old copy from a mirror
@@ -297,7 +299,7 @@
       return;
     }
 
-    showApp(html, linkUrls);
+    showApp(html, SOURCES_ENVELOPE);
   }
 
   boot();
