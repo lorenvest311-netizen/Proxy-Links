@@ -23,10 +23,8 @@
   <p id="boot-status">Loading Proton Loader...</p>
   <button id="blank-btn" type="button" hidden>Open in blank tab</button>
   <script>
-  /* This page is only a loader. The app itself is ciphertext in the repo,
-     so no app source sits in this OneCompiler project.
-     The file is sealed twice and scrambled: PL6|<iters>|<salt>|<iv>|<payload>
-     holding PL6B|<iters>|<salt>|<iv>|<scrambled>. */
+  /* This page is only a loader. The app itself is kept as ciphertext, so no
+     app source sits in this OneCompiler project. */
   const VAULT_SECRET = "8z6j-vkdp-cqe5-3z69";
   const SOURCES_ENVELOPE = "P7AMd56al/kQ8dppoprFx3vaWu3PH0SwOp3CTh5/IEujE5+THdcGsknhB/lFINmP33/spivrerEY9V39HXotd/so/asoOPKEQxSLudDmg78TbkpltxWpcU6NYseswn6xHYmEegS70t2kxPllAEO8GsACHApHMVIxhUmNE+bB89EwBjg0Wq8jJMNfwNh4W6M0SyIfSMfPWNfhuqUCRgWmsVS/csl6ApygTXHGi+3cnW2j4pro7U9NYtm7mJZYWg287QhjWKfxKNfjZnABBmgb6V329kaeqUhF7uMK1dABAmMal+yGeg5ERKn9L2Wcp1AAyiux3exXDL8oVoo6sADNbIG//zXlkr+AnPHwAM5prd/4vDpg5AZbVXABDF8U3PvxnuZbk3ezXrIyJZ";
 
