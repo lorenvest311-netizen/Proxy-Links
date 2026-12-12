@@ -6,7 +6,10 @@
   <title>Proton Loader</title>
   <style>
     html, body { margin: 0; height: 100%; background: #111114; }
-    #boot-status { padding: 28px 20px; color: #cbb89d; font: 15px system-ui, sans-serif; line-height: 1.5; }
+    #boot-status {
+      position: relative; z-index: 10; margin: 0; padding: 28px 20px;
+      background: #111114; color: #cbb89d; font: 15px system-ui, sans-serif; line-height: 1.5;
+    }
     #app-frame { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
     #blank-btn {
       position: fixed; right: 10px; bottom: 10px; z-index: 9;
@@ -192,22 +195,30 @@
       return;
     }
 
-    let text = await fetchFirst(urls);
+    const text = await fetchFirst(urls);
+    let html = null;
+
+    /* A file is saved only after it opens, so an old copy from a mirror
+       cannot replace a good saved copy. */
     if (text) {
-      try { localStorage.setItem(APP_CACHE, text); } catch (err) { /* ignore */ }
-    } else {
-      try { text = localStorage.getItem(APP_CACHE); } catch (err) { text = null; }
-    }
-    if (!text) {
-      say("GitHub did not return the app file. Check your connection, and check that the file named App is in the Proxy-Links repo.");
-      return;
+      try { html = await openEnvelope(text, "ProtonLoaderApp|"); } catch (err) { html = null; }
+      if (html) {
+        try { localStorage.setItem(APP_CACHE, text); } catch (err) { /* ignore */ }
+      }
     }
 
-    let html;
-    try {
-      html = await openEnvelope(text, "ProtonLoaderApp|");
-    } catch (err) {
-      say("The app file did not open. The key in this page does not match the file on GitHub.");
+    if (!html) {
+      let saved = null;
+      try { saved = localStorage.getItem(APP_CACHE); } catch (err) { saved = null; }
+      if (saved) {
+        try { html = await openEnvelope(saved, "ProtonLoaderApp|"); } catch (err) { html = null; }
+      }
+    }
+
+    if (!html) {
+      say(text
+        ? "The app file did not open. The key in this page does not match the file on GitHub."
+        : "GitHub did not return the app file. Check your connection and try again.");
       return;
     }
 
