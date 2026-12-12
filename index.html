@@ -25,114 +25,148 @@
   <script>
   /* This page is only a loader. The app itself is kept as ciphertext, so no
      app source sits in this OneCompiler project. */
-  const VAULT_SECRET = "8z6j-vkdp-cqe5-3z69";
+
+  /* One copy of the crypto. This function is given to the app page word for
+     word (see vaultTag), so the loader and the app cannot drift apart. It
+     must not use anything outside itself. */
+  function createVault() {
+    const SECRET = "8z6j-vkdp-cqe5-3z69";
+    const PEPPER1 = String.fromCharCode(113, 55, 102, 50);
+    const PEPPER2 = String.fromCharCode(45, 112, 108, 54);
+    const ORDER = [6, 2, 0, 5, 3, 1, 4];
+    const ITERS = [500000, 300000, 200000];
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    function b64ToBytes(b64) {
+      const bin = atob(String(b64 || ""));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function bytesToB64(bytes) {
+      const view = new Uint8Array(bytes);
+      let bin = "";
+      for (let i = 0; i < view.length; i += 1) bin += String.fromCharCode(view[i]);
+      return btoa(bin);
+    }
+
+    function isPacked(text) {
+      const clean = String(text || "").replace(/\s+/g, "");
+      if (clean.slice(0, 2) !== "P7" || clean.length < 60) return null;
+      try {
+        const bytes = b64ToBytes(clean.slice(2));
+        return bytes.length > 60 ? bytes : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function unpackParts(bytes) {
+      const parts = new Array(ORDER.length);
+      let pos = 0;
+      for (let k = 0; k < ORDER.length; k += 1) {
+        if (pos + 4 > bytes.length) throw new Error("bad pack");
+        const len = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
+        pos += 4;
+        if (pos + len > bytes.length) throw new Error("bad pack");
+        parts[ORDER[k]] = bytes.slice(pos, pos + len);
+        pos += len;
+      }
+      if (pos !== bytes.length) throw new Error("bad pack");
+      return parts;
+    }
+
+    async function streamXor(bytes, key, salt) {
+      const raw = new Uint8Array(await window.crypto.subtle.exportKey("raw", key));
+      const seed = new Uint8Array(raw.length + salt.length + 3);
+      seed.set(raw, 0);
+      seed.set(salt, raw.length);
+      seed.set(enc.encode("pl7"), raw.length + salt.length);
+      let block = new Uint8Array(await window.crypto.subtle.digest("SHA-256", seed));
+      const out = new Uint8Array(bytes.length);
+      let pos = 0;
+      while (pos < bytes.length) {
+        for (let i = 0; i < block.length && pos < bytes.length; i += 1, pos += 1) out[pos] = bytes[pos] ^ block[i];
+        block = new Uint8Array(await window.crypto.subtle.digest("SHA-256", block));
+      }
+      return out;
+    }
+
+    async function deriveKey(pass, salt, iters, extractable) {
+      return window.crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: salt, iterations: iters, hash: "SHA-512" },
+        await window.crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]),
+        { name: "AES-GCM", length: 256 },
+        Boolean(extractable),
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function open(text, prefix) {
+      const bytes = isPacked(text);
+      if (!bytes) throw new Error("bad format");
+      const parts = unpackParts(bytes);
+      const keyA = await deriveKey(SECRET + PEPPER1 + "a", parts[4], ITERS[0]);
+      const keyB = await deriveKey(SECRET + PEPPER2 + "b", parts[2], ITERS[1], true);
+      const keyC = await deriveKey(SECRET + PEPPER2 + PEPPER1 + "c", parts[0], ITERS[2]);
+      const raw = await window.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: parts[5], additionalData: enc.encode(prefix + "|A" + ITERS[0]), tagLength: 128 },
+        keyA,
+        parts[6]
+      );
+      const low = await window.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: parts[3], additionalData: enc.encode(prefix + "|B" + ITERS[1]), tagLength: 128 },
+        keyB,
+        await streamXor(new Uint8Array(raw), keyB, parts[2])
+      );
+      const plain = await window.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: parts[1], additionalData: enc.encode(prefix + "|C" + ITERS[2]), tagLength: 128 },
+        keyC,
+        low
+      );
+      return { plain: dec.decode(plain), key: keyA };
+    }
+
+    return Object.freeze({
+      secret: SECRET,
+      open: open,
+      isPacked: isPacked,
+      b64ToBytes: b64ToBytes,
+      bytesToB64: bytesToB64
+    });
+  }
+
+  const VAULT = createVault();
+  const APP_CACHE = "protonLoaderApp_v3";
   const SOURCES_ENVELOPE = "P7AAAAx/RWqQ6R1pJEajvnFCCQ8GHfViGlcsSISU+Gj2wUyq+OXcpWi0Ay8vXtjxsRz5YD9JzgeVtR8s22QHzen1WCtxzkhA5AzpwtAUzMevfclNTqa5lDztA5foYJ0SyUCFr0uP7e59ws1KYHRdYyZ7/w31+7aUtlh8y+Z1rPE3au6e56nfc0kjVggJH1RVOCT+/MG/N4gBbE7JQGDgIcQpvW/pgiXakk0zM31rqdIpGNPx16WFbddIcJjyZpa7ZVLpaBE/x6iBSL7n8AAAAQARZPchaqPD4QkkE4wBOdLQAAABAIY7AYNzrJyMYTuenBFA3KAAAADNexrIJAVknpxcAPAwAAAAyN9pnh+1gWUHv8fH4AAAAMQLZiPROEoLnrRjiMAAAAEJBbRhnJXzNvlgl8T2lSjA0=";
 
-  function b64ToBytes(b64) {
-    const bin = atob(String(b64 || ""));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
-    return out;
-  }
+  let appHtml = null;
 
-  const PEPPER1 = String.fromCharCode(113, 55, 102, 50);
-  const PEPPER2 = String.fromCharCode(45, 112, 108, 54);
-  const ORDER = [6, 2, 0, 5, 3, 1, 4];
-  const LAYER_ITERS = [500000, 300000, 200000];
-
-  async function streamXor(bytes, key, salt) {
-    const raw = new Uint8Array(await window.crypto.subtle.exportKey("raw", key));
-    const seed = new Uint8Array(raw.length + salt.length + 3);
-    seed.set(raw, 0);
-    seed.set(salt, raw.length);
-    seed.set(new TextEncoder().encode("pl7"), raw.length + salt.length);
-    let block = new Uint8Array(await window.crypto.subtle.digest("SHA-256", seed));
-    const out = new Uint8Array(bytes.length);
-    let pos = 0;
-    while (pos < bytes.length) {
-      for (let i = 0; i < block.length && pos < bytes.length; i += 1, pos += 1) out[pos] = bytes[pos] ^ block[i];
-      block = new Uint8Array(await window.crypto.subtle.digest("SHA-256", block));
-    }
-    return out;
-  }
-
-  function unpackParts(bytes) {
-    const parts = new Array(ORDER.length);
-    let pos = 0;
-    for (let k = 0; k < ORDER.length; k += 1) {
-      if (pos + 4 > bytes.length) throw new Error("bad pack");
-      const len = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
-      pos += 4;
-      if (pos + len > bytes.length) throw new Error("bad pack");
-      parts[ORDER[k]] = bytes.slice(pos, pos + len);
-      pos += len;
-    }
-    return parts;
-  }
-
-  function isPacked(text) {
-    const clean = String(text || "").replace(/\s+/g, "");
-    if (clean.slice(0, 2) !== "P7" || clean.length < 60) return null;
-    try {
-      const bytes = b64ToBytes(clean.slice(2));
-      return bytes.length > 60 ? bytes : null;
-    } catch (err) {
-      return null;
-    }
-  }
-
-  function parseEnvelope(text) {
-    return isPacked(text) ? { packed: true } : null;
-  }
-
-  async function openPacked(text, prefix) {
-    const bytes = isPacked(text);
-    if (!bytes) throw new Error("bad format");
-    const parts = unpackParts(bytes);
-    const keyA = await deriveVaultKey(VAULT_SECRET + PEPPER1 + "a", parts[4], LAYER_ITERS[0]);
-    const keyB = await deriveVaultKey(VAULT_SECRET + PEPPER2 + "b", parts[2], LAYER_ITERS[1], true);
-    const keyC = await deriveVaultKey(VAULT_SECRET + PEPPER2 + PEPPER1 + "c", parts[0], LAYER_ITERS[2]);
-    const mid = await window.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: parts[5], additionalData: new TextEncoder().encode(prefix + "|A" + LAYER_ITERS[0]), tagLength: 128 },
-      keyA,
-      parts[6]
-    );
-    const low = await window.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: parts[3], additionalData: new TextEncoder().encode(prefix + "|B" + LAYER_ITERS[1]), tagLength: 128 },
-      keyB,
-      await streamXor(new Uint8Array(mid), keyB, parts[2])
-    );
-    const plain = await window.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: parts[1], additionalData: new TextEncoder().encode(prefix + "|C" + LAYER_ITERS[2]), tagLength: 128 },
-      keyC,
-      low
-    );
-    return { plain: new TextDecoder().decode(plain), key: keyA };
-  }
-
-  async function deriveVaultKey(pass, salt, iters, extractable) {
-    return window.crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: salt, iterations: iters, hash: "SHA-512" },
-      await window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]),
-      { name: "AES-GCM", length: 256 },
-      Boolean(extractable),
-      ["encrypt", "decrypt"]
-    );
-  }
-
-  async function openEnvelope(text, prefix) {
-    return (await openPacked(text, prefix)).plain;
+  /* Gives the app page the same vault function and the list addresses, so
+     the app does not carry a second copy of either. */
+  function vaultTag(urls) {
+    return "<script>window.ProtonVault=(" + createVault.toString() + ")();" +
+      "window.ProtonSources=" + JSON.stringify(urls || []).replace(/</g, "\\u003c") + ";<\/script>";
   }
 
   async function fetchFirst(urls) {
     for (let i = 0; i < urls.length; i += 1) {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = setTimeout(function () { if (controller) controller.abort(); }, 10000);
       try {
-        const res = await fetch(urls[i], { cache: "no-store" });
+        const res = await fetch(urls[i], {
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined
+        });
         if (!res.ok) continue;
         const text = await res.text();
         if (text && text.trim()) return text;
       } catch (err) {
         /* try the next address */
+      } finally {
+        clearTimeout(timer);
       }
     }
     return null;
@@ -148,8 +182,10 @@
   /* The app is put in a frame, because its script must run as a page of its
      own. srcdoc is tried first; if the preview blocks it, the same text is
      loaded from a blob address instead. */
-  function showApp(html) {
-    appHtml = html;
+  function showApp(html, urls) {
+    const tag = vaultTag(urls);
+    appHtml = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, tag + "</head>") : tag + html;
+
     const status = document.getElementById("boot-status");
     if (status) status.style.display = "none";
     const blank = document.getElementById("blank-btn");
@@ -162,7 +198,7 @@
     document.body.appendChild(frame);
 
     try {
-      frame.srcdoc = html;
+      frame.srcdoc = appHtml;
     } catch (err) {
       /* fall through to the blob below */
     }
@@ -186,7 +222,7 @@
       }
       try {
         frame.removeAttribute("srcdoc");
-        frame.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        frame.src = URL.createObjectURL(new Blob([appHtml], { type: "text/html" }));
       } catch (err) {
         say("The app was opened, but this preview will not show it. Open the page in its own browser tab.");
       }
@@ -221,7 +257,7 @@
 
     let urls;
     try {
-      urls = JSON.parse(await openEnvelope(SOURCES_ENVELOPE, "ProtonLoaderSources|"));
+      urls = JSON.parse((await VAULT.open(SOURCES_ENVELOPE, "ProtonLoaderSources|")).plain);
     } catch (err) {
       say("This page cannot read its own address list.");
       return;
@@ -233,7 +269,7 @@
     /* A file is saved only after it opens, so an old copy from a mirror
        cannot replace a good saved copy. */
     if (text) {
-      try { html = await openEnvelope(text, "ProtonLoaderApp|"); } catch (err) { html = null; }
+      try { html = (await VAULT.open(text, "ProtonLoaderApp|")).plain; } catch (err) { html = null; }
       if (html) {
         try { localStorage.setItem(APP_CACHE, text); } catch (err) { /* ignore */ }
       }
@@ -243,7 +279,7 @@
       let saved = null;
       try { saved = localStorage.getItem(APP_CACHE); } catch (err) { saved = null; }
       if (saved) {
-        try { html = await openEnvelope(saved, "ProtonLoaderApp|"); } catch (err) { html = null; }
+        try { html = (await VAULT.open(saved, "ProtonLoaderApp|")).plain; } catch (err) { html = null; }
       }
     }
 
@@ -254,7 +290,7 @@
       return;
     }
 
-    showApp(html);
+    showApp(html, urls);
   }
 
   boot();
