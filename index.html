@@ -28,13 +28,7 @@
      The file is sealed twice and scrambled: PL6|<iters>|<salt>|<iv>|<payload>
      holding PL6B|<iters>|<salt>|<iv>|<scrambled>. */
   const VAULT_SECRET = "8z6j-vkdp-cqe5-3z69";
-  const PEPPER = String.fromCharCode(113, 55, 102, 50, 45, 112, 108, 54);
-  const SOURCES_ENVELOPE = "PL6|600000|fL8yCH2ckcY7EFWHXyx11Q==|JqgFG39gmVGiR/6d|36p41L19+2MuwBQb6glNHfwqnk+vBkOh8PGi08FCoqlmu9dOS/KLFO1ABmBYkUrkCz+oL1blYA+bnAeSJZSEayH47rJmvkuMRIXZkyFBII/6I1dnMAoWvz4mfz1fPdwS6GZmTDqfcXPqHv/OgYrzDT6IEuh+LcItXxnywNHJ1gu3NCuYsOXPbazly//TbiE/am1dTOt/mtX05HHqkhuuyiQ7FPcOszfflHvpor4o86ZrsUO8PK7uN1rxyh3xPvXSfCXy9cZP3xMKTEsRD3w/9ZDv9wKR5uvIjEfJuP5rxyWXHnzsOND45OVxygIMChcwLJCKt/N2l7TPJyTTpLlRncx27DQAUAzvQeUJztvl2ESkTWKCsilyGYw31oe/MsnOftSSSXbd";
-
-  /* The ciphertext is kept, so a lost connection still opens the app. */
-  const APP_CACHE = "protonLoaderApp_v3";
-
-  let appHtml = "";
+  const SOURCES_ENVELOPE = "P7AMd56al/kQ8dppoprFx3vaWu3PH0SwOp3CTh5/IEujE5+THdcGsknhB/lFINmP33/spivrerEY9V39HXotd/so/asoOPKEQxSLudDmg78TbkpltxWpcU6NYseswn6xHYmEegS70t2kxPllAEO8GsACHApHMVIxhUmNE+bB89EwBjg0Wq8jJMNfwNh4W6M0SyIfSMfPWNfhuqUCRgWmsVS/csl6ApygTXHGi+3cnW2j4pro7U9NYtm7mJZYWg287QhjWKfxKNfjZnABBmgb6V329kaeqUhF7uMK1dABAmMal+yGeg5ERKn9L2Wcp1AAyiux3exXDL8oVoo6sADNbIG//zXlkr+AnPHwAM5prd/4vDpg5AZbVXABDF8U3PvxnuZbk3ezXrIyJZ";
 
   function b64ToBytes(b64) {
     const bin = atob(String(b64 || ""));
@@ -43,22 +37,19 @@
     return out;
   }
 
-  async function keyOf(pass, salt, iters, extractable) {
-    return window.crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: salt, iterations: iters, hash: "SHA-512" },
-      await window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]),
-      { name: "AES-GCM", length: 256 },
-      Boolean(extractable),
-      ["encrypt", "decrypt"]
-    );
-  }
+  /* The file is sealed three times with three keys, scrambled between the
+     seals, and its parts are stored out of order. */
+  const PEPPER1 = String.fromCharCode(113, 55, 102, 50);
+  const PEPPER2 = String.fromCharCode(45, 112, 108, 54);
+  const ORDER = [6, 2, 0, 5, 3, 1, 4];
+  const LAYER_ITERS = [500000, 300000, 200000];
 
   async function streamXor(bytes, key, salt) {
     const raw = new Uint8Array(await window.crypto.subtle.exportKey("raw", key));
     const seed = new Uint8Array(raw.length + salt.length + 3);
     seed.set(raw, 0);
     seed.set(salt, raw.length);
-    seed.set(new TextEncoder().encode("pl6"), raw.length + salt.length);
+    seed.set(new TextEncoder().encode("pl7"), raw.length + salt.length);
     let block = new Uint8Array(await window.crypto.subtle.digest("SHA-256", seed));
     const out = new Uint8Array(bytes.length);
     let pos = 0;
@@ -69,27 +60,88 @@
     return out;
   }
 
-  async function openEnvelope(text, prefix) {
-    const parts = String(text).replace(/\s+/g, "").split("|");
-    if (parts.length !== 5 || parts[0] !== "PL6") throw new Error("bad envelope");
-    const itersA = Number(parts[1]);
-    const keyA = await keyOf(VAULT_SECRET + PEPPER + "|a", b64ToBytes(parts[2]), itersA);
-    const inner = new TextDecoder().decode(await window.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: b64ToBytes(parts[3]), additionalData: new TextEncoder().encode(prefix + "PL6|" + itersA), tagLength: 128 },
+  function packParts(parts) {
+    let total = 0;
+    for (let k = 0; k < ORDER.length; k += 1) total += 2 + parts[ORDER[k]].length;
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (let k = 0; k < ORDER.length; k += 1) {
+      const part = parts[ORDER[k]];
+      out[pos] = part.length >> 8;
+      out[pos + 1] = part.length & 255;
+      pos += 2;
+      out.set(part, pos);
+      pos += part.length;
+    }
+    return out;
+  }
+
+  function unpackParts(bytes) {
+    const parts = new Array(ORDER.length);
+    let pos = 0;
+    for (let k = 0; k < ORDER.length; k += 1) {
+      if (pos + 2 > bytes.length) throw new Error("bad pack");
+      const len = (bytes[pos] << 8) | bytes[pos + 1];
+      pos += 2;
+      if (pos + len > bytes.length) throw new Error("bad pack");
+      parts[ORDER[k]] = bytes.slice(pos, pos + len);
+      pos += len;
+    }
+    return parts;
+  }
+
+  function isPacked(text) {
+    const clean = String(text || "").replace(/\s+/g, "");
+    if (clean.slice(0, 2) !== "P7" || clean.length < 60) return null;
+    try {
+      const bytes = b64ToBytes(clean.slice(2));
+      return bytes.length > 60 ? bytes : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function parseEnvelope(text) {
+    return isPacked(text) ? { packed: true } : null;
+  }
+
+  async function openPacked(text, prefix) {
+    const bytes = isPacked(text);
+    if (!bytes) throw new Error("bad format");
+    const parts = unpackParts(bytes);
+    const keyA = await deriveVaultKey(VAULT_SECRET + PEPPER1 + "a", parts[4], LAYER_ITERS[0]);
+    const keyB = await deriveVaultKey(VAULT_SECRET + PEPPER2 + "b", parts[2], LAYER_ITERS[1], true);
+    const keyC = await deriveVaultKey(VAULT_SECRET + PEPPER2 + PEPPER1 + "c", parts[0], LAYER_ITERS[2]);
+    const mid = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: parts[5], additionalData: new TextEncoder().encode(prefix + "|A" + LAYER_ITERS[0]), tagLength: 128 },
       keyA,
-      b64ToBytes(parts[4])
-    ));
-    const b = inner.split("|");
-    if (b.length !== 5 || b[0] !== "PL6B") throw new Error("bad inner");
-    const itersB = Number(b[1]);
-    const saltB = b64ToBytes(b[2]);
-    const keyB = await keyOf(VAULT_SECRET + PEPPER + "|b", saltB, itersB, true);
-    const plain = await window.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: b64ToBytes(b[3]), additionalData: new TextEncoder().encode(prefix + "PL6B|" + itersB), tagLength: 128 },
-      keyB,
-      await streamXor(b64ToBytes(b[4]), keyB, saltB)
+      parts[6]
     );
-    return new TextDecoder().decode(plain);
+    const low = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: parts[3], additionalData: new TextEncoder().encode(prefix + "|B" + LAYER_ITERS[1]), tagLength: 128 },
+      keyB,
+      await streamXor(new Uint8Array(mid), keyB, parts[2])
+    );
+    const plain = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: parts[1], additionalData: new TextEncoder().encode(prefix + "|C" + LAYER_ITERS[2]), tagLength: 128 },
+      keyC,
+      low
+    );
+    return { plain: new TextDecoder().decode(plain), key: keyA };
+  }
+
+  async function deriveVaultKey(pass, salt, iters, extractable) {
+    return window.crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: salt, iterations: iters, hash: "SHA-512" },
+      await window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]),
+      { name: "AES-GCM", length: 256 },
+      Boolean(extractable),
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function openEnvelope(text, prefix) {
+    return (await openPacked(text, prefix)).plain;
   }
 
   async function fetchFirst(urls) {
