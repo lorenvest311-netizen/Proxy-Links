@@ -140,7 +140,7 @@
 
   const VAULT = createVault();
   const APP_CACHE = "protonLoaderApp_v3";
-  const SOURCES_ENVELOPE = "P7AAAAx/RWqQ6R1pJEajvnFCCQ8GHfViGlcsSISU+Gj2wUyq+OXcpWi0Ay8vXtjxsRz5YD9JzgeVtR8s22QHzen1WCtxzkhA5AzpwtAUzMevfclNTqa5lDztA5foYJ0SyUCFr0uP7e59ws1KYHRdYyZ7/w31+7aUtlh8y+Z1rPE3au6e56nfc0kjVggJH1RVOCT+/MG/N4gBbE7JQGDgIcQpvW/pgiXakk0zM31rqdIpGNPx16WFbddIcJjyZpa7ZVLpaBE/x6iBSL7n8AAAAQARZPchaqPD4QkkE4wBOdLQAAABAIY7AYNzrJyMYTuenBFA3KAAAADNexrIJAVknpxcAPAwAAAAyN9pnh+1gWUHv8fH4AAAAMQLZiPROEoLnrRjiMAAAAEJBbRhnJXzNvlgl8T2lSjA0=";
+  const SOURCES_ENVELOPE = "P7AAABc325nRlkvysI26uU9yr54wQ2QrBJ+Z4CWOTX/LDnapB7UsPYsaOMY60Av/4LHUYtpom/x73q8k7bJMDHzZfyhoR8gmY1aNuOcwc/s6ITEc7hjFdqUNYmaV/w0Bo941LaStbNG1YWCaJhvy1Aaa1LpeyodzXuotjCq8cZ1OS5nHSenYOOGq2H3ri7/327F/fVp/ALO15D2DijFUkQVNsK1kpbpYVT1wduYpeuedsP3aSSK+PWMcEtk5gx0z7eRmPjZJ+y2w/tQFagOdJ7LEgq2dUlSPyZzzEc7TzaZHIrWwtgpcFHVlelEqIuRdgOzGADBNAxMgXVvzFLiC75RZ0rC/Ey/Kodn/iXevZpgN/2M+1dcQ18rGaEXYjL9oIZpDaOoXRKd+ZsYrhwQfmq1l8sJ155QbTOKRLO7kgiAdw1/JDuHqDU9FlPZ8NXEFhhoo2FYNsxvk4bK9E28KV2dl5JJqKyNYt644zjhLMkYWqmd5ffgoL+AAAAEMz+2dsindwqmmwPDmrGBJIAAAAQAwGoU5wljv8GVsYPgE7zUwAAAAy19TQMFeJ7CDn4ATYAAAAMCtsC41kVm9p0QvDZAAAADJc7p664MkzqhQzNdgAAABB2/b37ozOQdLTN3Xf+G+mS";
 
   let appHtml = null;
 
@@ -255,15 +255,22 @@
       return;
     }
 
-    let urls;
+    let lists;
     try {
-      urls = JSON.parse((await VAULT.open(SOURCES_ENVELOPE, "ProtonLoaderSources|")).plain);
+      lists = JSON.parse((await VAULT.open(SOURCES_ENVELOPE, "ProtonLoaderSources|")).plain);
     } catch (err) {
       say("This page cannot read its own address list.");
       return;
     }
 
-    const text = await fetchFirst(urls);
+    const appUrls = lists && Array.isArray(lists.app) ? lists.app : [];
+    const linkUrls = lists && Array.isArray(lists.links) ? lists.links : [];
+    if (!appUrls.length) {
+      say("This page does not know where the app file is.");
+      return;
+    }
+
+    const text = await fetchFirst(appUrls);
     let html = null;
 
     /* A file is saved only after it opens, so an old copy from a mirror
@@ -290,7 +297,7 @@
       return;
     }
 
-    showApp(html, urls);
+    showApp(html, linkUrls);
   }
 
   boot();
