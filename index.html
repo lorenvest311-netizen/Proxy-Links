@@ -6,156 +6,16 @@
   <title>Proton Loader</title>
   <style>
     html, body { margin: 0; height: 100%; background: #111114; }
-    #boot-status { padding: 28px 20px; color: #cbb89d; font: 15px system-ui, sans-serif; line-height: 1.5; }
-    #app-frame { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+    #site { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
   </style>
 </head>
 <body>
-  <p id="boot-status">Loading Proton Loader...</p>
+  <iframe id="site" title="Proton Loader" allowfullscreen referrerpolicy="no-referrer"></iframe>
   <script>
-  /* This page is only a loader. The app itself is ciphertext in the repo,
-     so no app source sits in this OneCompiler project.
-     Format of both files: PLx|<iterations>|<salt b64>|<iv b64>|<ciphertext b64> */
-  const VAULT_SECRET = "8z6j-vkdp-cqe5-3z69";
-  const SOURCES_ENVELOPE = "PL3|100000|BCx/0FGHPgSfOFEAS88ddA==|Z22IYnaN1tsVcve3|KMEEkaZLtz1PeiO0+cMopUYJTDYv64pcM+UDBI0PK4ZWoGET0lEyY5tvPSZghF7k75ntr6ADz/8J72GmsTf9HSsllLvy8NQ4CLr+YweZGUHnpJyANBYpirT+NGKW7inZHiH8r62JL9IajYq4S7L904JI7B+htfSc/eUGXNk7dss/yVMIhM6On19unxhr3kgFpokMK/3CYq1qWMNqqODSz/XKJscqeZY=";
-
-  /* The ciphertext is kept, so a lost connection still opens the app. */
-  const APP_CACHE = "protonLoaderApp_v1";
-
-  function b64ToBytes(b64) {
-    const bin = atob(String(b64 || ""));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-
-  async function openEnvelope(text, prefix) {
-    const parts = String(text).replace(/\s+/g, "").split("|");
-    if (parts.length !== 5) throw new Error("bad envelope");
-    const iterations = Number(parts[1]);
-    const key = await window.crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: b64ToBytes(parts[2]), iterations: iterations, hash: "SHA-256" },
-      await window.crypto.subtle.importKey("raw", new TextEncoder().encode(VAULT_SECRET), "PBKDF2", false, ["deriveKey"]),
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["decrypt"]
-    );
-    const plain = await window.crypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv: b64ToBytes(parts[3]),
-        additionalData: new TextEncoder().encode(prefix + parts[0] + "|" + iterations),
-        tagLength: 128
-      },
-      key,
-      b64ToBytes(parts[4])
-    );
-    return new TextDecoder().decode(plain);
-  }
-
-  async function fetchFirst(urls) {
-    for (let i = 0; i < urls.length; i += 1) {
-      try {
-        const res = await fetch(urls[i], { cache: "no-store" });
-        if (!res.ok) continue;
-        const text = await res.text();
-        if (text && text.trim()) return text;
-      } catch (err) {
-        /* try the next address */
-      }
-    }
-    return null;
-  }
-
-  function say(text) {
-    const el = document.getElementById("boot-status");
-    if (!el) return;
-    el.textContent = text;
-    el.style.display = "";
-  }
-
-  /* The app is put in a frame, because its script must run as a page of its
-     own. srcdoc is tried first; if the preview blocks it, the same text is
-     loaded from a blob address instead. */
-  function showApp(html) {
-    const status = document.getElementById("boot-status");
-    if (status) status.style.display = "none";
-
-    const frame = document.createElement("iframe");
-    frame.id = "app-frame";
-    frame.title = "Proton Loader";
-    frame.setAttribute("allowfullscreen", "");
-    document.body.appendChild(frame);
-
-    try {
-      frame.srcdoc = html;
-    } catch (err) {
-      /* fall through to the blob below */
-    }
-
-    /* Give the frame up to 4 seconds to show the app before trying the
-       blob address, so a slow device is not made to load it twice. */
-    let tries = 0;
-    (function check() {
-      tries += 1;
-      let ready = false;
-      try {
-        const doc = frame.contentDocument;
-        ready = Boolean(doc && doc.getElementById("site-groups"));
-      } catch (err) {
-        ready = false;
-      }
-      if (ready) return;
-      if (tries < 16) {
-        setTimeout(check, 250);
-        return;
-      }
-      try {
-        frame.removeAttribute("srcdoc");
-        frame.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      } catch (err) {
-        say("The app was opened, but this preview will not show it. Open the page in its own browser tab.");
-      }
-    })();
-  }
-
-  async function boot() {
-    if (!window.crypto || !window.crypto.subtle) {
-      say("This page needs an https address to open the app. Open the preview, not the editor tab.");
-      return;
-    }
-
-    let urls;
-    try {
-      urls = JSON.parse(await openEnvelope(SOURCES_ENVELOPE, "ProtonLoaderSources|"));
-    } catch (err) {
-      say("This page cannot read its own address list.");
-      return;
-    }
-
-    let text = await fetchFirst(urls);
-    if (text) {
-      try { localStorage.setItem(APP_CACHE, text); } catch (err) { /* ignore */ }
-    } else {
-      try { text = localStorage.getItem(APP_CACHE); } catch (err) { text = null; }
-    }
-    if (!text) {
-      say("GitHub did not return the app file. Check your connection, and check that the file named App is in the Proxy-Links repo.");
-      return;
-    }
-
-    let html;
-    try {
-      html = await openEnvelope(text, "ProtonLoaderApp|");
-    } catch (err) {
-      say("The app file did not open. The key in this page does not match the file on GitHub.");
-      return;
-    }
-
-    showApp(html);
-  }
-
-  boot();
+  var c = [104,116,116,112,115,58,47,47,108,111,114,101,110,118,101,115,116,51,49,49,45,110,101,116,105,122,101,110,46,103,105,116,104,117,98,46,105,111,47,80,114,111,120,121,45,76,105,110,107,115,47];
+  var u = "";
+  for (var i = 0; i < c.length; i += 1) u += String.fromCharCode(c[i]);
+  document.getElementById("site").src = u;
   </script>
 </body>
 </html>
