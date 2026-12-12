@@ -61,8 +61,8 @@
     let pos = 0;
     for (let k = 0; k < ORDER.length; k += 1) {
       if (pos + 4 > bytes.length) throw new Error("bad pack");
-      const len = (bytes[pos] << 8) | bytes[pos + 1];
-      pos += 2;
+      const len = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
+      pos += 4;
       if (pos + len > bytes.length) throw new Error("bad pack");
       parts[ORDER[k]] = bytes.slice(pos, pos + len);
       pos += len;
